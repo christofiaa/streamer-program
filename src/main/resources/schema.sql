@@ -5,3 +5,8 @@ CREATE TABLE IF NOT EXISTS users (
  role VARCHAR(12) NOT NULL CHECK (role IN ('manager','streamer')),
  channel_url VARCHAR(250)
 );
+CREATE TABLE IF NOT EXISTS sessions (
+ token_hash VARCHAR(64) PRIMARY KEY,
+ user_id BIGINT NOT NULL REFERENCES users(id),
+ expires_at BIGINT NOT NULL
+);

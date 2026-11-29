@@ -27,6 +27,7 @@ final class Controller implements HttpHandler {
                 return;
             }
             String method = x.getRequestMethod();
+            user = accounts.identify(cookie(x));
             if (method.equals("GET")) {
                 if (path.equals("/style.css")) {
                     send(x,200,"text/css",Database.resource("/style.css"));
@@ -63,6 +64,16 @@ final class Controller implements HttpHandler {
                 title = "Аккаунт создан";
                 content = "<p>Регистрация завершена.</p>";
             }
+            case "/login" -> {
+                title = "Вход";
+                content = Views.form("/login","Войти",
+                    Views.input("логин","Логин","text")+Views.input("пароль","Пароль","password"));
+            }
+            case "/profile" -> {
+                if (!authorized(x,user,null)) return;
+                title = "Кабинет";
+                content = "<p>Вы вошли как <strong>"+Views.escape(user.name())+"</strong>.</p>";
+            }
             default -> {
                 send(x,404,"text/html",Views.page("Страница не найдена",user,"<a href='/'>На главную</a>"));
                 return;
@@ -77,6 +88,17 @@ final class Controller implements HttpHandler {
             case "/register" -> {
                 accounts.register(data,"streamer");
                 target = "/registered";
+                target = "/login";
+            }
+            case "/login" -> {
+                String token = accounts.login(data);
+                x.getResponseHeaders().add("Set-Cookie","sid="+token+"; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800");
+                target = "/profile";
+            }
+            case "/logout" -> {
+                accounts.logout(cookie(x));
+                x.getResponseHeaders().add("Set-Cookie","sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+                target = "/login";
             }
             default -> { send(x,404,"text/plain","Маршрут не найден"); return; }
         }
@@ -88,6 +110,26 @@ final class Controller implements HttpHandler {
         return slash < 0 ? path : path.substring(0,slash);
     }
 
+    private static boolean authorized(HttpExchange x,User user,String role) throws IOException {
+        if (user == null) {
+            redirect(x,"/login");
+            return false;
+        }
+        if (role != null && !role.equals(user.role())) {
+            send(x,403,"text/html",Views.page("Доступ ограничен",user,"<p>Операция недоступна для вашей роли.</p>"));
+            return false;
+        }
+        return true;
+    }
+
+    private static String cookie(HttpExchange x) {
+        for (String part : x.getRequestHeaders().getFirst("Cookie") == null ? new String[0]
+                : x.getRequestHeaders().getFirst("Cookie").split(";")) {
+            String value = part.strip();
+            if (value.startsWith("sid=")) return value.substring(4);
+        }
+        return "";
+    }
 
     private static Map<String,String> form(HttpExchange x) throws IOException {
         String type = x.getRequestHeaders().getFirst("Content-Type");

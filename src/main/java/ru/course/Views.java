@@ -12,6 +12,11 @@ final class Views {
 
     static String page(String title,Accounts.User user,String content) {
         String nav = "<a href='/'>Главная</a><a href='/register'>Регистрация</a>";
+        if (user == null) nav += "<a href='/login'>Вход</a>";
+        else {
+            nav = "<a href='/'>Главная</a><a href='/profile'>Кабинет</a>";
+            nav += form("/logout","Выйти","");
+        }
         return """
             <!doctype html>
             <html lang="ru"><head><meta charset="utf-8">
