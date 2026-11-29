@@ -1,0 +1,125 @@
+package ru.course;
+
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.*;
+import static ru.course.Accounts.*;
+
+final class Controller implements HttpHandler {
+    private final Accounts accounts;
+
+    Controller(Accounts accounts, Database db) {
+        this.accounts = accounts;
+    }
+
+    @Override public void handle(HttpExchange x) throws IOException {
+        String path = x.getRequestURI().getPath();
+        User user = null;
+        try {
+            String host = "127.0.0.1:" + x.getLocalAddress().getPort();
+            String origin = x.getRequestHeaders().getFirst("Origin");
+            if (!host.equals(x.getRequestHeaders().getFirst("Host")) ||
+                (origin != null && !origin.equals("http://" + host))) {
+                send(x,403,"text/plain","Недопустимый источник запроса");
+                return;
+            }
+            String method = x.getRequestMethod();
+            if (method.equals("GET")) {
+                if (path.equals("/style.css")) {
+                    send(x,200,"text/css",Database.resource("/style.css"));
+                } else if (path.equals("/health")) {
+                    send(x,200,"text/plain","OK");
+                } else {
+                    get(x,path,user);
+                }
+            } else if (method.equals("POST")) {
+                post(x,path,user,form(x));
+            } else {
+                send(x,405,"text/plain","Метод не поддерживается");
+            }
+        } catch (Invalid e) {
+            send(x,400,"text/html",Views.page("Проверьте данные",user,
+                "<p class='alert'>"+Views.escape(e.getMessage())+"</p><a href='"+
+                Views.escape(returnPath(path))+"'>Вернуться</a>"));
+        } catch (SQLException e) {
+            e.printStackTrace();
+            send(x,500,"text/html",Views.page("Ошибка",user,"<p>Не удалось выполнить операцию.</p>"));
+        } finally { x.close(); }
+    }
+
+    private void get(HttpExchange x,String path,User user) throws IOException, SQLException {
+        String title;
+        String content;
+        switch (path) {
+            case "/" -> {
+                title = "Партнёрские программы стримеров";
+                content = "<p class='lead'>Кабинет для работы с партнёрскими программами.</p>";
+            }
+            case "/register" -> { title = "Регистрация стримера"; content = Views.registration(); }
+            case "/registered" -> {
+                title = "Аккаунт создан";
+                content = "<p>Регистрация завершена.</p>";
+            }
+            default -> {
+                send(x,404,"text/html",Views.page("Страница не найдена",user,"<a href='/'>На главную</a>"));
+                return;
+            }
+        }
+        send(x,200,"text/html",Views.page(title,user,content));
+    }
+
+    private void post(HttpExchange x,String path,User user,Map<String,String> data) throws IOException, SQLException {
+        String target;
+        switch (path) {
+            case "/register" -> {
+                accounts.register(data,"streamer");
+                target = "/registered";
+            }
+            default -> { send(x,404,"text/plain","Маршрут не найден"); return; }
+        }
+        redirect(x,target);
+    }
+
+    private static String returnPath(String path) {
+        int slash = path.indexOf('/',1);
+        return slash < 0 ? path : path.substring(0,slash);
+    }
+
+
+    private static Map<String,String> form(HttpExchange x) throws IOException {
+        String type = x.getRequestHeaders().getFirst("Content-Type");
+        need(type != null && type.split(";",2)[0].equalsIgnoreCase("application/x-www-form-urlencoded"),
+            "Ожидается отправка HTML-формы");
+        byte[] bytes = x.getRequestBody().readNBytes(16385);
+        need(bytes.length <= 16384,"Форма слишком велика");
+        Map<String,String> form = new HashMap<>();
+        try {
+            for (String item : new String(bytes,StandardCharsets.UTF_8).split("&")) {
+                String[] fields = item.split("=",2);
+                if (fields.length == 2) form.put(URLDecoder.decode(fields[0],StandardCharsets.UTF_8),
+                    URLDecoder.decode(fields[1],StandardCharsets.UTF_8));
+            }
+        } catch (IllegalArgumentException e) { throw new Invalid("Некорректная форма"); }
+        return form;
+    }
+
+    private static void redirect(HttpExchange x,String target) throws IOException {
+        x.getResponseHeaders().set("Location",target);
+        x.getResponseHeaders().set("Cache-Control","no-store");
+        x.sendResponseHeaders(303,-1);
+    }
+
+    private static void send(HttpExchange x,int status,String type,String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        var headers = x.getResponseHeaders();
+        headers.set("Content-Type",type+"; charset=utf-8");
+        headers.set("Cache-Control","no-store");
+        headers.set("X-Content-Type-Options","nosniff");
+        headers.set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+        x.sendResponseHeaders(status,bytes.length);
+        x.getResponseBody().write(bytes);
+    }
+}
