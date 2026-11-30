@@ -10,9 +10,11 @@ import static ru.course.Accounts.*;
 
 final class Controller implements HttpHandler {
     private final Accounts accounts;
+    private final Partners partners;
 
     Controller(Accounts accounts, Database db) {
         this.accounts = accounts;
+        partners = new Partners(db);
     }
 
     @Override public void handle(HttpExchange x) throws IOException {
@@ -74,6 +76,17 @@ final class Controller implements HttpHandler {
                 title = "Кабинет";
                 content = "<p>Вы вошли как <strong>"+Views.escape(user.name())+"</strong>.</p>";
             }
+            case "/programs", "/applications" -> {
+                if (!authorized(x,user,null)) return;
+                boolean manager = user.role().equals("manager");
+                if (path.equals("/programs")) {
+                    title = "Программы";
+                    content = Views.programs(partners.programs(user),manager);
+                } else {
+                    title = "Заявки";
+                    content = Views.applications(partners.applications(user),manager);
+                }
+            }
             default -> {
                 send(x,404,"text/html",Views.page("Страница не найдена",user,"<a href='/'>На главную</a>"));
                 return;
@@ -99,6 +112,18 @@ final class Controller implements HttpHandler {
                 accounts.logout(cookie(x));
                 x.getResponseHeaders().add("Set-Cookie","sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
                 target = "/login";
+            }
+            case "/programs/create", "/programs/change", "/applications/review" -> {
+                if (!authorized(x,user,"manager")) return;
+                if (path.endsWith("/create")) partners.create(data);
+                else if (path.endsWith("/change")) partners.change(data);
+                else partners.review(data);
+                target = returnPath(path);
+            }
+            case "/applications/apply" -> {
+                if (!authorized(x,user,"streamer")) return;
+                partners.apply(user,data);
+                target = "/applications";
             }
             default -> { send(x,404,"text/plain","Маршрут не найден"); return; }
         }

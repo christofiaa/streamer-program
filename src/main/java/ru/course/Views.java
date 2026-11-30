@@ -15,6 +15,7 @@ final class Views {
         if (user == null) nav += "<a href='/login'>Вход</a>";
         else {
             nav = "<a href='/'>Главная</a><a href='/profile'>Кабинет</a>";
+            nav += "<a href='/programs'>Программы</a><a href='/applications'>Заявки</a>";
             nav += form("/logout","Выйти","");
         }
         return """
@@ -41,5 +42,70 @@ final class Views {
             +input("пароль","Пароль (от 10 символов)","password")+input("канал","HTTPS-ссылка на канал","url"));
     }
 
+    static String hidden(String name,Object value) {
+        return "<input type='hidden' name='"+escape(name)+"' value='"+escape(value)+"'>";
+    }
+
+    static String action(String path,String label,Object id,String status) {
+        return form(path,label,hidden("id",id)+(status == null ? "" : hidden("status",status)));
+    }
+
+    static String programs(List<Map<String,Object>> rows,boolean manager) {
+        String create = manager ? form("/programs/create","Создать программу",
+            input("название","Название","text")+input("условия","Условия","text")+input("процент","Комиссия, %","text")) : "";
+        return create+table(rows,row -> {
+            Object id = row.get("id");
+            if (!manager) return action("/applications/apply","Подать заявку",id,null);
+            return switch (row.get("status").toString()) {
+                case "draft" -> action("/programs/change","Активировать",id,"active");
+                case "active" -> action("/programs/change","Закрыть",id,"closed");
+                default -> "";
+            };
+        });
+    }
+
+    static String applications(List<Map<String,Object>> rows,boolean manager) {
+        return table(rows,manager ? row -> row.get("status").equals("pending")
+            ? action("/applications/review","Одобрить",row.get("id"),"approved")
+            + action("/applications/review","Отклонить",row.get("id"),"rejected") : "" : null);
+    }
+
+    static String table(List<Map<String,Object>> rows,Function<Map<String,Object>,String> operations) {
+        if (rows.isEmpty()) return "<p>Записей пока нет.</p>";
+        var keys = rows.get(0).keySet();
+        StringBuilder html = new StringBuilder("<div class='table-wrap'><table><thead><tr>");
+        for (String key : keys) html.append("<th scope='col'>").append(label(key)).append("</th>");
+        if (operations != null) html.append("<th scope='col'>Действия</th>");
+        html.append("</tr></thead><tbody>");
+        for (var row : rows) {
+            html.append("<tr>");
+            for (String key : keys) html.append("<td>").append(display(key,row.get(key))).append("</td>");
+            if (operations != null) html.append("<td class='actions'>").append(operations.apply(row)).append("</td>");
+            html.append("</tr>");
+        }
+        return html.append("</tbody></table></div>").toString();
+    }
+
+    private static String label(String key) {
+        return switch (key) {
+            case "id" -> "ID"; case "title" -> "Название"; case "description" -> "Условия";
+            case "rate_bps" -> "Комиссия, %"; case "status" -> "Статус";
+            case "username" -> "Стример"; case "promo_code" -> "Промокод";
+            default -> escape(key);
+        };
+    }
+
+    private static String display(String key,Object value) {
+        if (value == null) return "—";
+        if (key.equals("rate_bps") || key.endsWith("_kopecks")) {
+            return BigDecimal.valueOf(((Number)value).longValue(),2).toPlainString().replace('.',',');
+        }
+        if (key.equals("status")) return switch (value.toString()) {
+            case "draft" -> "Черновик"; case "active" -> "Активна"; case "closed" -> "Закрыта";
+            case "pending" -> "Ожидает"; case "approved" -> "Одобрена"; case "rejected" -> "Отклонена";
+            case "paid" -> "Выплачено"; default -> escape(value);
+        };
+        return escape(value);
+    }
 
 }
