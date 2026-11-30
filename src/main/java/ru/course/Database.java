@@ -84,4 +84,14 @@ final class Database {
         return ((Number) row.get(field)).longValue();
     }
 
+    static long insert(Connection db, String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = db.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (keys.next()) return keys.getLong(1);
+                throw new SQLException("Не получен идентификатор записи");
+            }
+        }
+    }
 }

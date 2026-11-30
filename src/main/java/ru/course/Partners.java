@@ -85,4 +85,82 @@ final class Partners {
         });
     }
 
+    void convert(Map<String,String> data) throws SQLException {
+        String code = field(data,"промокод",1,36).toUpperCase(Locale.ROOT);
+        String order = field(data,"заказ",1,100);
+        long amount = number(data,"сумма");
+        need(amount <= 1000000000L,"Сумма слишком велика");
+        try {
+            db.write(c -> {
+                var application = first(c,"SELECT * FROM applications WHERE promo_code=?",code);
+                need(application != null,"Промокод не найден");
+                long applicationId = id(application,"id");
+                var program = first(c,"SELECT status FROM programs WHERE id=? FOR UPDATE",id(application,"program_id"));
+                first(c,"SELECT id FROM applications WHERE id=? FOR UPDATE",applicationId);
+                var existing = first(c,"SELECT * FROM conversions WHERE order_ref=?",order);
+                if (existing != null) {
+                    need(id(existing,"application_id")==applicationId && id(existing,"amount_kopecks")==amount,
+                        "Номер заказа уже используется");
+                    return null;
+                }
+                need(program.get("status").equals("active"),"Программа закрыта");
+                long commission = (amount * id(application,"rate_bps") + 5000) / 10000;
+                return update(c,"INSERT INTO conversions(application_id,order_ref,amount_kopecks,commission_kopecks) VALUES(?,?,?,?)",
+                    applicationId,order,amount,commission);
+            });
+        } catch (SQLException e) {
+            if ("23505".equals(e.getSQLState())) throw new Invalid("Номер заказа уже используется");
+            throw e;
+        }
+    }
+
+    List<Map<String,Object>> conversions(User user) throws SQLException {
+        return scoped(user,"SELECT x.id,x.order_ref,x.application_id,x.amount_kopecks,x.commission_kopecks,x.payout_id "
+            +"FROM conversions x JOIN applications a ON a.id=x.application_id");
+    }
+
+    List<Map<String,Object>> payouts(User user) throws SQLException {
+        return scoped(user,"SELECT x.id,x.application_id,x.amount_kopecks,x.status,x.paid_at "
+            +"FROM payouts x JOIN applications a ON a.id=x.application_id");
+    }
+
+    private List<Map<String,Object>> scoped(User user,String sql) throws SQLException {
+        return db.read(c -> user.role().equals("manager") ? rows(c,sql+" ORDER BY x.id DESC")
+            : rows(c,sql+" WHERE a.streamer_id=? ORDER BY x.id DESC",user.id()));
+    }
+
+    void payout(Map<String,String> data) throws SQLException {
+        long application = number(data,"id");
+        db.write(c -> {
+            var partner = first(c,"SELECT status FROM applications WHERE id=? FOR UPDATE",application);
+            need(partner != null && partner.get("status").equals("approved"),"Укажите ID одобренной заявки");
+            long amount = id(first(c,"SELECT COALESCE(SUM(commission_kopecks),0) total FROM conversions WHERE application_id=? AND payout_id IS NULL",application),"total");
+            need(amount > 0,"Нет начислений для выплаты");
+            long payout = insert(c,"INSERT INTO payouts(application_id,amount_kopecks) VALUES(?,?)",application,amount);
+            return update(c,"UPDATE conversions SET payout_id=? WHERE application_id=? AND payout_id IS NULL",payout,application);
+        });
+    }
+
+    void paid(Map<String,String> data) throws SQLException {
+        long payout = number(data,"id");
+        db.write(c -> {
+            need(first(c,"SELECT id FROM payouts WHERE id=?",payout)!=null,"Выплата не найдена");
+            return update(c,"UPDATE payouts SET status='paid',paid_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",payout);
+        });
+    }
+
+    List<Map<String,Object>> report(User user) throws SQLException {
+        String sql = """
+            SELECT a.id, p.title, u.username,
+                (SELECT COUNT(*) FROM conversions c WHERE c.application_id=a.id) orders,
+                (SELECT COALESCE(SUM(c.amount_kopecks),0) FROM conversions c WHERE c.application_id=a.id) revenue_kopecks,
+                (SELECT COALESCE(SUM(c.commission_kopecks),0) FROM conversions c WHERE c.application_id=a.id) commission_kopecks,
+                (SELECT COALESCE(SUM(c.commission_kopecks),0) FROM conversions c WHERE c.application_id=a.id AND c.payout_id IS NULL) open_kopecks,
+                (SELECT COALESCE(SUM(y.amount_kopecks),0) FROM payouts y WHERE y.application_id=a.id AND y.status='pending') pending_kopecks,
+                (SELECT COALESCE(SUM(y.amount_kopecks),0) FROM payouts y WHERE y.application_id=a.id AND y.status='paid') paid_kopecks
+            FROM applications a JOIN programs p ON p.id=a.program_id JOIN users u ON u.id=a.streamer_id
+            WHERE a.status='approved'""";
+        return db.read(c -> user.role().equals("manager") ? rows(c,sql+" ORDER BY a.id")
+            : rows(c,sql+" AND a.streamer_id=? ORDER BY a.id",user.id()));
+    }
 }

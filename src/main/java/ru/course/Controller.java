@@ -87,6 +87,24 @@ final class Controller implements HttpHandler {
                     content = Views.applications(partners.applications(user),manager);
                 }
             }
+            case "/conversions", "/payouts", "/report" -> {
+                if (!authorized(x,user,null)) return;
+                boolean manager = user.role().equals("manager");
+                switch (path) {
+                    case "/conversions" -> {
+                        title = "Конверсии";
+                        content = Views.conversions(partners.conversions(user), manager);
+                    }
+                    case "/payouts" -> {
+                        title = "Выплаты";
+                        content = Views.payouts(partners.payouts(user), manager);
+                    }
+                    default -> {
+                        title = "Отчёт";
+                        content = Views.table(partners.report(user),null);
+                    }
+                }
+            }
             default -> {
                 send(x,404,"text/html",Views.page("Страница не найдена",user,"<a href='/'>На главную</a>"));
                 return;
@@ -124,6 +142,15 @@ final class Controller implements HttpHandler {
                 if (!authorized(x,user,"streamer")) return;
                 partners.apply(user,data);
                 target = "/applications";
+            }
+            case "/conversions/create", "/payouts/create", "/payouts/paid" -> {
+                if (!authorized(x,user,"manager")) return;
+                switch (path) {
+                    case "/conversions/create" -> partners.convert(data);
+                    case "/payouts/create" -> partners.payout(data);
+                    default -> partners.paid(data);
+                }
+                target = returnPath(path);
             }
             default -> { send(x,404,"text/plain","Маршрут не найден"); return; }
         }

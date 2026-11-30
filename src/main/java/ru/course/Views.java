@@ -16,6 +16,7 @@ final class Views {
         else {
             nav = "<a href='/'>Главная</a><a href='/profile'>Кабинет</a>";
             nav += "<a href='/programs'>Программы</a><a href='/applications'>Заявки</a>";
+            nav += "<a href='/conversions'>Конверсии</a><a href='/payouts'>Выплаты</a><a href='/report'>Отчёт</a>";
             nav += form("/logout","Выйти","");
         }
         return """
@@ -91,6 +92,12 @@ final class Views {
             case "id" -> "ID"; case "title" -> "Название"; case "description" -> "Условия";
             case "rate_bps" -> "Комиссия, %"; case "status" -> "Статус";
             case "username" -> "Стример"; case "promo_code" -> "Промокод";
+            case "application_id" -> "ID заявки"; case "order_ref" -> "Номер заказа";
+            case "payout_id" -> "ID выплаты"; case "paid_at" -> "Оплачено";
+            case "amount_kopecks" -> "Сумма, ₽"; case "orders" -> "Заказы";
+            case "revenue_kopecks" -> "Выручка, ₽"; case "commission_kopecks" -> "Начислено, ₽";
+            case "open_kopecks" -> "К выплате, ₽"; case "pending_kopecks" -> "В обработке, ₽";
+            case "paid_kopecks" -> "Выплачено, ₽";
             default -> escape(key);
         };
     }
@@ -108,4 +115,15 @@ final class Views {
         return escape(value);
     }
 
+    static String conversions(List<Map<String,Object>> rows,boolean manager) {
+        return (manager ? form("/conversions/create","Записать заказ",
+            input("промокод","Промокод","text")+input("заказ","Номер заказа","text")
+            +input("сумма","Сумма, копейки","number")) : "")+table(rows,null);
+    }
+
+    static String payouts(List<Map<String,Object>> rows,boolean manager) {
+        return (manager ? form("/payouts/create","Сформировать выплату",input("id","ID заявки","number")) : "")
+            +table(rows,manager ? row -> row.get("status").equals("pending")
+                ? action("/payouts/paid","Отметить оплаченной",row.get("id"),null) : "" : null);
+    }
 }
