@@ -90,7 +90,8 @@ public final class SmokeTest {
         Path temp = Files.createTempDirectory("partners-test-");
         Database db = new Database(temp.resolve("partners"));
         Accounts accounts = new Accounts(db);
-        accounts.register(Map.of("логин","demo_manager","пароль","DemoManager2026!"),"manager");
+        Main.prepareDemoManager(db, accounts);
+        Main.prepareDemoManager(db, accounts);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/",new Controller(accounts,db));
         server.start();

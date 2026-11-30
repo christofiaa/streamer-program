@@ -18,11 +18,29 @@ public final class Main {
             System.out.println("Менеджер создан.");
             return;
         }
-        int port = args.length == 0 ? 0 : Integer.parseInt(args[0]);
+        boolean demo = args.length > 0 && args[0].equals("--demo");
+        int portIndex = demo ? 1 : 0;
+        if (args.length > portIndex + 1) {
+            throw new IllegalArgumentException("Использование: [--demo] [порт] или --manager логин");
+        }
+        int port = args.length == portIndex ? 0 : Integer.parseInt(args[portIndex]);
+        if (demo) prepareDemoManager(db, accounts);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1",port),0);
         server.setExecutor(Executors.newFixedThreadPool(8));
         server.createContext("/",new Controller(accounts,db));
         server.start();
         System.out.println("http://127.0.0.1:"+server.getAddress().getPort()+"/");
+    }
+
+    static void prepareDemoManager(Database db, Accounts accounts) throws java.sql.SQLException {
+        var user = db.read(c -> Database.first(c, "SELECT role FROM users WHERE username=?", "demo_manager"));
+        if (user == null) {
+            accounts.register(Map.of("логин", "demo_manager", "пароль", "DemoManager2026!"), "manager");
+            System.out.println("Демо-менеджер создан: demo_manager");
+        } else if (!"manager".equals(user.get("role"))) {
+            System.err.println("Логин demo_manager занят стримером. Для менеджера выберите другой логин.");
+        } else {
+            System.out.println("Демо-менеджер уже существует. Используйте его текущий пароль.");
+        }
     }
 }
