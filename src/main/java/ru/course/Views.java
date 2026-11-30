@@ -71,6 +71,41 @@ final class Views {
             + action("/applications/review","Отклонить",row.get("id"),"rejected") : "" : null);
     }
 
+    private static final List<String> REPORT_COLUMNS = List.of("id", "title", "username", "orders",
+        "revenue_kopecks", "commission_kopecks", "open_kopecks", "pending_kopecks", "paid_kopecks");
+
+    static String report(List<Map<String,Object>> rows) {
+        return "<p><a href='/report/export'>Скачать CSV</a></p>" + table(rows,null);
+    }
+
+    static String reportCsv(List<Map<String,Object>> rows) {
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        csv.append(String.join(";", REPORT_COLUMNS.stream().map(Views::label).map(Views::csvCell).toList()));
+        csv.append("\r\n");
+        for (var row : rows) {
+            StringJoiner line = new StringJoiner(";");
+            for (String key : REPORT_COLUMNS) {
+                Object value = row.get(key);
+                String text = value == null ? "" : value.toString();
+                if (key.endsWith("_kopecks") && value instanceof Number number) {
+                    text = BigDecimal.valueOf(number.longValue(),2).toPlainString().replace('.',',');
+                } else if (value instanceof String && !text.isEmpty()
+                        && (text.stripLeading().matches("(?s)^[=+@-].*")
+                            || "\t\r\n".indexOf(text.charAt(0)) >= 0)) {
+                    // Keep user-supplied values as text in spreadsheet applications.
+                    text = "'" + text;
+                }
+                line.add(csvCell(text));
+            }
+            csv.append(line).append("\r\n");
+        }
+        return csv.toString();
+    }
+
+    private static String csvCell(String value) {
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
     static String table(List<Map<String,Object>> rows,Function<Map<String,Object>,String> operations) {
         if (rows.isEmpty()) return "<p>Записей пока нет.</p>";
         var keys = rows.get(0).keySet();

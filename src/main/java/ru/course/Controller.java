@@ -101,9 +101,16 @@ final class Controller implements HttpHandler {
                     }
                     default -> {
                         title = "Отчёт";
-                        content = Views.table(partners.report(user),null);
+                        content = Views.report(partners.report(user));
                     }
                 }
+            }
+            case "/report/export" -> {
+                if (!authorized(x,user,null)) return;
+                String csv = Views.reportCsv(partners.report(user));
+                x.getResponseHeaders().set("Content-Disposition","attachment; filename=partner-report.csv");
+                send(x,200,"text/csv",csv);
+                return;
             }
             default -> {
                 send(x,404,"text/html",Views.page("Страница не найдена",user,"<a href='/'>На главную</a>"));

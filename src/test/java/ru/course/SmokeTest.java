@@ -67,6 +67,21 @@ public final class SmokeTest {
         if (Database.id(totals,"amount_kopecks") != 3113 || !"paid".equals(totals.get("status")))
             throw new AssertionError(totals);
         if (!request("/report",streamer,null,200).body().contains("31,13")) throw new AssertionError("Нет суммы в отчёте");
+        request("/report/export",null,null,303);
+        var export = request("/report/export",streamer,null,200);
+        if (!export.headers().firstValue("Content-Disposition").orElse("").contains("partner-report.csv")
+                || !export.headers().firstValue("Content-Type").orElse("").startsWith("text/csv")
+                || !export.body().startsWith("\uFEFF")
+                || !export.body().contains("\"stream_alice\"")
+                || !export.body().endsWith("\"31,13\"\r\n"))
+            throw new AssertionError("Неверный формат или сумма CSV");
+        request("/register",null,Map.of("логин","stream_bob","пароль","StreamDemo2026!",
+            "канал","https://example.org/bob"),303);
+        String other = login("stream_bob","StreamDemo2026!");
+        if (request("/report/export",other,null,200).body().lines().count() != 1)
+            throw new AssertionError("В выгрузке стримера обнаружены чужие данные");
+        if (!request("/report/export",manager,null,200).body().contains("\"stream_alice\""))
+            throw new AssertionError("В выгрузке менеджера пропущены данные");
         request("/logout",streamer,Map.of(),303);
         request("/profile",streamer,null,303);
     }
