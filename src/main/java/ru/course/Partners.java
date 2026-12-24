@@ -27,9 +27,9 @@ final class Partners {
 
     List<Map<String, Object>> programs(User user) throws SQLException {
         return db.read(c -> rows(c,
-            "SELECT * FROM programs" +
-            (user.role().equals("manager") ? "" : " WHERE status='active'") +
-            " ORDER BY id DESC"
+                "SELECT * FROM programs" +
+                        (user.role().equals("manager") ? "" : " WHERE status='active'") +
+                        " ORDER BY id DESC"
         ));
     }
 
@@ -39,23 +39,23 @@ final class Partners {
         String percent = field(data, "процент", 1, 6).replace(',', '.');
 
         need(
-            percent.matches("[0-9]{1,3}(\\.[0-9]{1,2})?"),
-            "Укажите ставку с точностью до двух знаков"
+                percent.matches("[0-9]{1,3}(\\.[0-9]{1,2})?"),
+                "Укажите ставку с точностью до двух знаков"
         );
 
         int rate = new BigDecimal(percent)
-            .movePointRight(2)
-            .intValueExact();
+                .movePointRight(2)
+                .intValueExact();
 
         need(
-            rate >= 1 && rate <= 10000,
-            "Комиссия должна быть от 0,01 до 100%"
+                rate >= 1 && rate <= 10000,
+                "Комиссия должна быть от 0,01 до 100%"
         );
 
         db.write(c -> update(
-            c,
-            "INSERT INTO programs(title,description,rate_bps) VALUES(?,?,?)",
-            title, description, rate
+                c,
+                "INSERT INTO programs(title,description,rate_bps) VALUES(?,?,?)",
+                title, description, rate
         ));
     }
 
@@ -64,30 +64,30 @@ final class Partners {
         String next = data.getOrDefault("status", "");
 
         need(
-            Set.of("active", "closed").contains(next),
-            "Неизвестный статус"
+                Set.of("active", "closed").contains(next),
+                "Неизвестный статус"
         );
 
         db.write(c -> {
             int changed = update(
-                c,
-                "UPDATE programs SET status=? WHERE id=? AND status=?",
-                next,
-                program,
-                next.equals("active") ? "draft" : "active"
+                    c,
+                    "UPDATE programs SET status=? WHERE id=? AND status=?",
+                    next,
+                    program,
+                    next.equals("active") ? "draft" : "active"
             );
 
             need(
-                changed == 1,
-                "Программа уже изменила статус или отсутствует"
+                    changed == 1,
+                    "Программа уже изменила статус или отсутствует"
             );
 
             if (next.equals("closed")) {
                 update(
-                    c,
-                    "UPDATE applications SET status='rejected' " +
-                    "WHERE program_id=? AND status='pending'",
-                    program
+                        c,
+                        "UPDATE applications SET status='rejected' " +
+                                "WHERE program_id=? AND status='pending'",
+                        program
                 );
             }
 
@@ -106,12 +106,12 @@ final class Partners {
             """;
 
         return db.read(c ->
-            user.role().equals("manager")
-                ? rows(c, sql + " ORDER BY a.id DESC")
-                : rows(
-                    c,
-                    sql + " WHERE a.streamer_id=? ORDER BY a.id DESC",
-                    user.id()
+                user.role().equals("manager")
+                        ? rows(c, sql + " ORDER BY a.id DESC")
+                        : rows(
+                        c,
+                        sql + " WHERE a.streamer_id=? ORDER BY a.id DESC",
+                        user.id()
                 )
         );
     }
@@ -124,22 +124,22 @@ final class Partners {
         try {
             db.write(c -> {
                 var campaign = first(
-                    c,
-                    "SELECT status FROM programs WHERE id=? FOR UPDATE",
-                    program
+                        c,
+                        "SELECT status FROM programs WHERE id=? FOR UPDATE",
+                        program
                 );
 
                 need(
-                    campaign != null &&
-                    campaign.get("status").equals("active"),
-                    "Программа не принимает заявки"
+                        campaign != null &&
+                                campaign.get("status").equals("active"),
+                        "Программа не принимает заявки"
                 );
 
                 return update(
-                    c,
-                    "INSERT INTO applications(program_id,streamer_id) VALUES(?,?)",
-                    program,
-                    user.id()
+                        c,
+                        "INSERT INTO applications(program_id,streamer_id) VALUES(?,?)",
+                        program,
+                        user.id()
                 );
             });
         } catch (SQLException e) {
@@ -155,45 +155,45 @@ final class Partners {
         String status = data.getOrDefault("status", "");
 
         need(
-            Set.of("approved", "rejected").contains(status),
-            "Неизвестный статус заявки"
+                Set.of("approved", "rejected").contains(status),
+                "Неизвестный статус заявки"
         );
 
         db.write(c -> {
             var request = first(
-                c,
-                "SELECT program_id FROM applications WHERE id=?",
-                application
+                    c,
+                    "SELECT program_id FROM applications WHERE id=?",
+                    application
             );
 
             need(request != null, "Заявка не найдена");
 
             var program = first(
-                c,
-                "SELECT status,rate_bps FROM programs WHERE id=? FOR UPDATE",
-                id(request, "program_id")
+                    c,
+                    "SELECT status,rate_bps FROM programs WHERE id=? FOR UPDATE",
+                    id(request, "program_id")
             );
 
             need(
-                program.get("status").equals("active"),
-                "Программа закрыта"
+                    program.get("status").equals("active"),
+                    "Программа закрыта"
             );
 
             boolean approved = status.equals("approved");
 
             need(
-                update(
-                    c,
-                    "UPDATE applications SET status=?,promo_code=?,rate_bps=? " +
-                    "WHERE id=? AND status='pending'",
-                    status,
-                    approved
-                        ? "STR-" + secret(8).toUpperCase(Locale.ROOT)
-                        : null,
-                    approved ? program.get("rate_bps") : null,
-                    application
-                ) == 1,
-                "Заявка уже рассмотрена"
+                    update(
+                            c,
+                            "UPDATE applications SET status=?,promo_code=?,rate_bps=? " +
+                                    "WHERE id=? AND status='pending'",
+                            status,
+                            approved
+                                    ? "STR-" + secret(8).toUpperCase(Locale.ROOT)
+                                    : null,
+                            approved ? program.get("rate_bps") : null,
+                            application
+                    ) == 1,
+                    "Заявка уже рассмотрена"
             );
 
             return null;
@@ -202,7 +202,7 @@ final class Partners {
 
     void convert(Map<String, String> data) throws SQLException {
         String code = field(data, "промокод", 1, 36)
-            .toUpperCase(Locale.ROOT);
+                .toUpperCase(Locale.ROOT);
 
         String order = field(data, "заказ", 1, 100);
         long amount = number(data, "сумма");
@@ -212,9 +212,9 @@ final class Partners {
         try {
             db.write(c -> {
                 var application = first(
-                    c,
-                    "SELECT * FROM applications WHERE promo_code=?",
-                    code
+                        c,
+                        "SELECT * FROM applications WHERE promo_code=?",
+                        code
                 );
 
                 need(application != null, "Промокод не найден");
@@ -222,31 +222,31 @@ final class Partners {
                 long applicationId = id(application, "id");
 
                 var program = first(
-                    c,
-                    "SELECT status FROM programs WHERE id=? FOR UPDATE",
-                    id(application, "program_id")
+                        c,
+                        "SELECT status FROM programs WHERE id=? FOR UPDATE",
+                        id(application, "program_id")
                 );
 
                 first(
-                    c,
-                    "SELECT id FROM applications WHERE id=? FOR UPDATE",
-                    applicationId
+                        c,
+                        "SELECT id FROM applications WHERE id=? FOR UPDATE",
+                        applicationId
                 );
 
                 // Проверяем, существует ли заказ с таким номером.
                 var existing = first(
-                    c,
-                    "SELECT * FROM conversions WHERE order_ref=?",
-                    order
+                        c,
+                        "SELECT * FROM conversions WHERE order_ref=?",
+                        order
                 );
 
                 // Точный повтор не создаёт дубликат.
                 // Он допускается даже после закрытия программы.
                 if (existing != null) {
                     need(
-                        id(existing, "application_id") == applicationId &&
-                        id(existing, "amount_kopecks") == amount,
-                        "Номер заказа уже используется"
+                            id(existing, "application_id") == applicationId &&
+                                    id(existing, "amount_kopecks") == amount,
+                            "Номер заказа уже используется"
                     );
 
                     return null;
@@ -254,23 +254,23 @@ final class Partners {
 
                 // Для нового заказа программа должна быть активна.
                 need(
-                    program != null &&
-                    program.get("status").equals("active"),
-                    "Программа закрыта"
+                        program != null &&
+                                program.get("status").equals("active"),
+                        "Программа закрыта"
                 );
 
                 long commission =
-                    (amount * id(application, "rate_bps") + 5000) / 10000;
+                        (amount * id(application, "rate_bps") + 5000) / 10000;
 
                 return update(
-                    c,
-                    "INSERT INTO conversions(" +
-                    "application_id,order_ref,amount_kopecks,commission_kopecks" +
-                    ") VALUES(?,?,?,?)",
-                    applicationId,
-                    order,
-                    amount,
-                    commission
+                        c,
+                        "INSERT INTO conversions(" +
+                                "application_id,order_ref,amount_kopecks,commission_kopecks" +
+                                ") VALUES(?,?,?,?)",
+                        applicationId,
+                        order,
+                        amount,
+                        commission
                 );
             });
         } catch (SQLException e) {
@@ -285,10 +285,10 @@ final class Partners {
             throws SQLException {
 
         return scoped(
-            user,
-            "SELECT x.id,x.order_ref,x.application_id," +
-            "x.amount_kopecks,x.commission_kopecks,x.payout_id " +
-            "FROM conversions x JOIN applications a ON a.id=x.application_id"
+                user,
+                "SELECT x.id,x.order_ref,x.application_id," +
+                        "x.amount_kopecks,x.commission_kopecks,x.payout_id " +
+                        "FROM conversions x JOIN applications a ON a.id=x.application_id"
         );
     }
 
@@ -296,10 +296,10 @@ final class Partners {
             throws SQLException {
 
         return scoped(
-            user,
-            "SELECT x.id,x.application_id,x.amount_kopecks," +
-            "x.status,x.paid_at " +
-            "FROM payouts x JOIN applications a ON a.id=x.application_id"
+                user,
+                "SELECT x.id,x.application_id,x.amount_kopecks," +
+                        "x.status,x.paid_at " +
+                        "FROM payouts x JOIN applications a ON a.id=x.application_id"
         );
     }
 
@@ -309,12 +309,12 @@ final class Partners {
     ) throws SQLException {
 
         return db.read(c ->
-            user.role().equals("manager")
-                ? rows(c, sql + " ORDER BY x.id DESC")
-                : rows(
-                    c,
-                    sql + " WHERE a.streamer_id=? ORDER BY x.id DESC",
-                    user.id()
+                user.role().equals("manager")
+                        ? rows(c, sql + " ORDER BY x.id DESC")
+                        : rows(
+                        c,
+                        sql + " WHERE a.streamer_id=? ORDER BY x.id DESC",
+                        user.id()
                 )
         );
     }
@@ -324,43 +324,43 @@ final class Partners {
 
         db.write(c -> {
             var partner = first(
-                c,
-                "SELECT status FROM applications WHERE id=? FOR UPDATE",
-                application
+                    c,
+                    "SELECT status FROM applications WHERE id=? FOR UPDATE",
+                    application
             );
 
             need(
-                partner != null &&
-                partner.get("status").equals("approved"),
-                "Укажите ID одобренной заявки"
+                    partner != null &&
+                            partner.get("status").equals("approved"),
+                    "Укажите ID одобренной заявки"
             );
 
             long amount = id(
-                first(
-                    c,
-                    "SELECT COALESCE(SUM(commission_kopecks),0) total " +
-                    "FROM conversions " +
-                    "WHERE application_id=? AND payout_id IS NULL",
-                    application
-                ),
-                "total"
+                    first(
+                            c,
+                            "SELECT COALESCE(SUM(commission_kopecks),0) total " +
+                                    "FROM conversions " +
+                                    "WHERE application_id=? AND payout_id IS NULL",
+                            application
+                    ),
+                    "total"
             );
 
             need(amount > 0, "Нет начислений для выплаты");
 
             long payout = insert(
-                c,
-                "INSERT INTO payouts(application_id,amount_kopecks) VALUES(?,?)",
-                application,
-                amount
+                    c,
+                    "INSERT INTO payouts(application_id,amount_kopecks) VALUES(?,?)",
+                    application,
+                    amount
             );
 
             return update(
-                c,
-                "UPDATE conversions SET payout_id=? " +
-                "WHERE application_id=? AND payout_id IS NULL",
-                payout,
-                application
+                    c,
+                    "UPDATE conversions SET payout_id=? " +
+                            "WHERE application_id=? AND payout_id IS NULL",
+                    payout,
+                    application
             );
         });
     }
@@ -370,15 +370,15 @@ final class Partners {
 
         db.write(c -> {
             need(
-                first(c, "SELECT id FROM payouts WHERE id=?", payout) != null,
-                "Выплата не найдена"
+                    first(c, "SELECT id FROM payouts WHERE id=?", payout) != null,
+                    "Выплата не найдена"
             );
 
             return update(
-                c,
-                "UPDATE payouts SET status='paid',paid_at=CURRENT_TIMESTAMP " +
-                "WHERE id=? AND status='pending'",
-                payout
+                    c,
+                    "UPDATE payouts SET status='paid',paid_at=CURRENT_TIMESTAMP " +
+                            "WHERE id=? AND status='pending'",
+                    payout
             );
         });
     }
@@ -412,12 +412,12 @@ final class Partners {
             """;
 
         return db.read(c ->
-            user.role().equals("manager")
-                ? rows(c, sql + " ORDER BY a.id")
-                : rows(
-                    c,
-                    sql + " AND a.streamer_id=? ORDER BY a.id",
-                    user.id()
+                user.role().equals("manager")
+                        ? rows(c, sql + " ORDER BY a.id")
+                        : rows(
+                        c,
+                        sql + " AND a.streamer_id=? ORDER BY a.id",
+                        user.id()
                 )
         );
     }
